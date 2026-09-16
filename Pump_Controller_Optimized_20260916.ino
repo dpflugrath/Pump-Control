@@ -22,11 +22,11 @@ const byte PUMP_SUPPLY_SENSE_PIN = A0;  // pump supply voltage divider input
 const float ADC_REFERENCE_V = 5.0f;
 const float DIVIDER_RATIO = 3.0f;       // (Rtop + Rbottom) / Rbottom
 const float MIN_SUPPLY_VOLTAGE = 10.5f; // FS2 threshold
+const float SUPPLY_RECOVERY_HYSTERESIS = 0.5f;
 
 // ===================== Runtime/Fault Configuration =====================
 const unsigned long MAX_PUMP_RUNTIME_MS = 45UL * 60UL * 1000UL;  // FS1 threshold
 const unsigned long VOLTAGE_SAMPLE_MS = 1000UL;
-const unsigned long STATUS_BROADCAST_MS = 15000UL;
 const unsigned long COMMAND_GAP_MS = 25UL;
 
 // ===================== State =====================
@@ -36,7 +36,6 @@ bool FS2Pump = false;  // supply voltage too low
 
 unsigned long pumpStartedMs = 0;
 unsigned long lastVoltageSampleMs = 0;
-unsigned long lastStatusBroadcastMs = 0;
 
 String rxBuffer = "";
 unsigned long lastRxByteMs = 0;
@@ -116,6 +115,7 @@ void resetFaultsAndEeprom() {
   FS2Pump = false;
   for (int i = 0; i < 16; i++) EEPROM.update(i, 0);
   pumpStartedMs = pumpOn ? millis() : 0;
+  sendHC12("No PUMP Faults Found");
   sendHC12("Pump EEPROM reset complete");
 }
 
@@ -186,13 +186,12 @@ void monitorFaultsNonBlocking() {
       FS2Pump = true;
       pumpOff("FS2Pump low supply voltage");
       sendHC12("FS2Pump");
+    } else if (FS2Pump && vPump >= (MIN_SUPPLY_VOLTAGE + SUPPLY_RECOVERY_HYSTERESIS)) {
+      FS2Pump = false;
+      sendHC12(faultSummary());
     }
   }
 
-  if (now - lastStatusBroadcastMs >= STATUS_BROADCAST_MS) {
-    lastStatusBroadcastMs = now;
-    sendHC12(pumpOn ? "Pump is ON" : "Pump is OFF");
-  }
 }
 
 void setup() {

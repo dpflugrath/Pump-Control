@@ -847,7 +847,7 @@ deleteAllSMS();
       waitforspeech();
       deleteAllSMS();   msg = ("Checking for pump systems faults");
       sendSMS(number, msg);
-     sendHC12Message(" 777");
+     sendHC12Message("777");
     }
 
     if (finalKeyEntry == "109") { evalfaults(); }
@@ -1792,7 +1792,7 @@ void runKeepAliveStateMachine() {
 
   switch (keepAliveState) {
     case KA_QUERY_CEREG:
-      while (Serial1.available()) { Serial1.read(); }
+      captureOrDiscardSerial1();
       Serial.println(F("[KA] Query registration: AT+CEREG?"));
       Serial1.println("AT+CEREG?");
       keepAliveBuffer = "";
@@ -1825,7 +1825,7 @@ void runKeepAliveStateMachine() {
     }
 
     case KA_SEND_CFUN:
-      while (Serial1.available()) { Serial1.read(); }
+      captureOrDiscardSerial1();
       Serial.println(F("[KA] Soft re-attach step 1: AT+CFUN=1"));
       Serial1.println("AT+CFUN=1");
       keepAliveStateStart = now;
@@ -1839,7 +1839,7 @@ void runKeepAliveStateMachine() {
       break;
 
     case KA_SEND_COPS:
-      while (Serial1.available()) { Serial1.read(); }
+      captureOrDiscardSerial1();
       Serial.println(F("[KA] Soft re-attach step 2: AT+COPS=0,0"));
       Serial1.println("AT+COPS=0,0");
       keepAliveStateStart = now;
@@ -1853,7 +1853,7 @@ void runKeepAliveStateMachine() {
       break;
 
     case KA_SEND_CGATT:
-      while (Serial1.available()) { Serial1.read(); }
+      captureOrDiscardSerial1();
       Serial.println(F("[KA] Soft re-attach step 3: AT+CGATT=1"));
       Serial1.println("AT+CGATT=1");
       keepAliveStateStart = now;
@@ -1876,7 +1876,7 @@ void runKeepAliveStateMachine() {
       }
 
       if (keepAliveLastRecheckMs == 0 || now - keepAliveLastRecheckMs >= KEEP_ALIVE_RECHECK_MS) {
-        while (Serial1.available()) { Serial1.read(); }
+        captureOrDiscardSerial1();
         Serial.println(F("[KA] Re-check registration: AT+CEREG?"));
         Serial1.println("AT+CEREG?");
         keepAliveBuffer = "";
@@ -1900,7 +1900,7 @@ void runKeepAliveStateMachine() {
       break;
 
     case KA_LOG_CSQ:
-      while (Serial1.available()) { Serial1.read(); }
+      captureOrDiscardSerial1();
       Serial.println(F("[KA] Signal quality query: AT+CSQ"));
       Serial1.println("AT+CSQ");
       keepAliveBuffer = "";
@@ -2371,7 +2371,7 @@ while (HC12.available()) {
     }
 
 if (input.indexOf("No PUMP Faults Found") != -1) {
-  FS1Pump = 0;  FS2Pump = 0;
+  FS1Pump = 0;  FS2Pump = 0;  FS3Pump = 0;
 }
   }
 
@@ -2403,9 +2403,22 @@ if (input.indexOf("No PUMP Faults Found") != -1) {
   }
   //    *************************  END Send SMS Keyboard entry  *******************
 
-  if (Serial1.available() && keepAliveState == KA_IDLE && recoveryState == REC_IDLE) {
-    delay(300);  // existing SMS read path retained for normal operation
-    receiveSMS(Serial1.readString());
+  if (keepAliveState == KA_IDLE && recoveryState == REC_IDLE) {
+    static String smsRxBuffer = "";
+    static unsigned long smsRxLastByteMs = 0;
+
+    while (Serial1.available()) {
+      smsRxBuffer += (char)Serial1.read();
+      smsRxLastByteMs = millis();
+      if (smsRxBuffer.length() > 500) {
+        smsRxBuffer = smsRxBuffer.substring(250);  // bound memory usage
+      }
+    }
+
+    if (smsRxBuffer.length() > 0 && (millis() - smsRxLastByteMs >= 60)) {
+      receiveSMS(smsRxBuffer);
+      smsRxBuffer = "";
+    }
   }
 
   tonedetector();
